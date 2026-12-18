@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Code Lyrics - VS Code Renderer</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #000000;
+      --border: #1a1a1a;
+      --text: #e4e4e7;
+      --muted: #52525b;
+      --accent: #facc15;
+      --green: #4ade80;
+      --purple: #c084fc;
+      --blue: #60a5fa;
+      --cyan: #38bdf8;
+      --orange: #fbbf24;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 1280px;
+      height: 720px;
+      background: #000000;
+      color: var(--text);
+      font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 1100px;
+    }
+
+    .camera {
+      width: 1020px;
+      height: 570px;
+      transform-origin: center center;
+      will-change: transform;
+    }
+
+    .window {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Header & Tabs */
+    .titlebar {
+      height: 38px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      gap: 16px;
+    }
+
+    .dots { display: flex; gap: 8px; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; }
+    .dot.red { background: #ef4444; }
+    .dot.yellow { background: #eab308; }
+    .dot.green { background: #22c55e; }
+
+    .tabs { display: flex; height: 100%; font-size: 13px; }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 16px;
+      color: var(--muted);
+      border-right: 1px solid var(--border);
+    }
+    .tab.active {
+      background: var(--bg);
+      color: var(--text);
+      border-top: 2px solid var(--accent);
+    }
+    .ts-badge { color: var(--blue); font-weight: bold; font-size: 12px; }
+
+    .breadcrumb {
+      height: 26px;
+      padding: 0 18px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .breadcrumb .sym { color: var(--accent); }
+
+    /* Editor */
+    .editor {
+      flex: 1;
+      padding: 20px 0;
+      font-size: 19px;
+      line-height: 1.75;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .code-line {
+      display: flex;
+      padding: 0 24px 0 0;
+      position: relative;
+      border-left: 3px solid transparent;
+      white-space: pre;
+    }
+    .code-line.active {
+      background: rgba(250, 204, 21, 0.06);
+      border-left-color: var(--accent);
+    }
+    .code-line.has-diff::before {
+      content: "";
+      position: absolute;
+      left: 50px;
+      top: 4px;
+      bottom: 4px;
+      width: 3px;
+      background: var(--green);
+      border-radius: 2px;
+    }
+
+    .ln {
+      width: 62px;
+      text-align: right;
+      padding-right: 22px;
+      color: #52525b;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .code-line.active .ln { color: var(--accent); }
+
+    .cursor {
+      display: inline-block;
+      width: 2.5px;
+      height: 1.15em;
+      background: var(--accent);
+      vertical-align: text-bottom;
+      margin-left: 1px;
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    /* Syntax colors */
+    .kw { color: var(--purple); }
+    .fn { color: var(--accent); }
+    .str { color: var(--orange); }
+    .prop { color: var(--cyan); }
+    .num { color: var(--green); }
+    .cmt { color: #52525b; font-style: italic; }
+
+    /* Autocomplete Popup */
+    .autocomplete {
+      position: absolute;
+      left: 220px;
+      background: #141418;
+      border: 1px solid #2b2b36;
+      border-radius: 6px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+      font-size: 13px;
+      min-width: 260px;
+      overflow: hidden;
+      z-index: 10;
+      display: none;
+    }
+    .ac-item {
+      padding: 6px 12px;
+      color: var(--text);
+      display: flex;
+      gap: 8px;
+    }
+    .ac-item.selected {
+      background: rgba(250, 204, 21, 0.18);
+      color: #fff;
+    }
+
+    /* Terminal Panel */
+    .terminal {
+      height: 132px;
+      background: #000000;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .term-tabs {
+      display: flex;
+      gap: 20px;
+      padding: 7px 18px;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid var(--border);
+    }
+    .term-tabs .active {
+      color: var(--text);
+      border-bottom: 1px solid var(--accent);
+      padding-bottom: 2px;
+    }
+    .term-body {
+      padding: 12px 18px;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .term-prompt { color: var(--accent); }
+    .term-done { color: var(--green); }
+
+    /* Status bar */
+    .statusbar {
+      height: 25px;
+      background: var(--surface);
+      border-top: 2px solid var(--accent);
+      padding: 0 14px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .status-group { display: flex; gap: 16px; }
+  </style>
+</head>
+<body>
+  <div class="camera" id="camera">
+    <div class="window">
+      <div class="titlebar">
+        <div class="dots">
+          <div class="dot red"></div>
+          <div class="dot yellow"></div>
+          <div class="dot green"></div>
+        </div>
+        <div class="tabs">
+          <div class="tab" id="tabArtist"><span class="ts-badge">TS</span> bestie.ts</div>
+          <div class="tab active" id="tabFile"><span class="ts-badge">TS</span> loveOptions.ts</div>
+        </div>
+      </div>
+
+      <div class="breadcrumb" id="breadcrumb">
+        src > bestie > loveOptions.ts > <span class="sym">ƒ loveOptions</span>
+      </div>
+
+      <div class="editor" id="editor">
+        <div class="autocomplete" id="autocomplete"></div>
+      </div>
+
+      <div class="terminal">
+        <div class="term-tabs">
+          <span>PROBLEMS</span>
+          <span>OUTPUT</span>
+          <span class="active">TERMINAL</span>
+          <span>DEBUG CONSOLE</span>
+        </div>
+        <div class="term-body" id="termBody"></div>
+      </div>
+
+      <div class="statusbar">
+        <div class="status-group">
+          <span id="statusPos">Ln 1, Col 1</span>
+          <span>UTF-8</span>
+          <span>TypeScript</span>
+        </div>
+        <div class="status-group">
+          <span>LF</span>
+          <span>WolfieMD Engine</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let DATA = {
+      meta: {
+        title: "Love Options",
+        artist: "BESTie",
+        filename: "loveOptions.ts",
+        folder: "src > bestie",
+        durationMs: 14000,
+        terminalCommand: "bun run loveOptions.ts",
+        terminalSuccess: "done · 0 errors"
+      },
+      lines: [
+        { line: 1, startMs: 0, endMs: 1200, text: "export async function loveOptions() {" },
+        { line: 2, startMs: 1300, endMs: 3600, text: '  const vibe = await listen("don\'t say goodbye");' },
+        { line: 3, startMs: 3800, endMs: 5600, text: "  if (vibe.isReal) {" },
+        {
+          line: 4,
+          startMs: 5800,
+          endMs: 8800,
+          text: '    return "I just wanna love you more";',
+          autocomplete: {
+            triggerAt: 0.4,
+            suggestions: ["I just wanna love you more", "I just wanna hold you close"]
+          }
+        },
+        { line: 5, startMs: 9000, endMs: 9900, text: "  }" },
+        { line: 6, startMs: 10000, endMs: 10900, text: "}" }
+      ],
+      terminal: { startMs: 9900, doneMs: 12200 }
+    };
+
+    const escapeHtml = (s) =>
+      s
+        .replace(/&/g, "\x26amp;")
+        .replace(/</g, "\x26lt;")
+        .replace(/>/g, "\x26gt;")
+        .replace(/"/g, "\x26quot;");
+
+    function highlight(raw) {
+      let html = escapeHtml(raw);
+      html = html.replace(/(\x26quot;.*?\x26quot;|'.*?')/g, '<span class="str">$1</span>');
+      html = html.replace(/\b(export|async|function|const|let|await|if|else|return|true|false)\b/g, '<span class="kw">$1</span>');
+      html = html.replace(/\b(loveOptions|listen)\b/g, '<span class="fn">$1</span>');
+      html = html.replace(/\.(isReal)\b/g, '.<span class="prop">$1</span>');
+      return html;
+    }
+
+    function applyMeta() {
+      document.getElementById("tabArtist").innerHTML = `<span class="ts-badge">TS</span> ${escapeHtml(DATA.meta.artist.toLowerCase())}.ts`;
+      document.getElementById("tabFile").innerHTML = `<span class="ts-badge">TS</span> ${escapeHtml(DATA.meta.filename)}`;
+      document.getElementById("breadcrumb").innerHTML = `${escapeHtml(DATA.meta.folder)} > ${escapeHtml(DATA.meta.filename)} > <span class="sym">ƒ ${escapeHtml(DATA.meta.filename.replace(".ts", ""))}</span>`;
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function easeInOut(t) {
+      return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    }
+
+    // State kamera agar gerakan selalu nyambung (tidak pernah teleport antar baris)
+    let camState = { x: 0, y: 0, scale: 1.85, rotX: 0, rotY: 0 };
+
+    window.setLyricData = (newData) => {
+      DATA = newData;
+      applyMeta();
+    };
+
+    window.renderFrame = (timeMs) => {
+      const editor = document.getElementById("editor");
+      const acBox = document.getElementById("autocomplete");
+      const camera = document.getElementById("camera");
+      const termBody = document.getElementById("termBody");
+      const statusPos = document.getElementById("statusPos");
+
+      [...editor.querySelectorAll(".code-line")].forEach((el) => el.remove());
+
+      let activeLine = DATA.lines[0];
+      let activeCol = 1;
+      let showAC = false;
+
+      DATA.lines.forEach((item) => {
+        if (timeMs < item.startMs) return;
+        // Perlambat animasi ketik +0.3 detik (300ms) agar pas di 60fps
+        const typingDuration = Math.max(1, (item.endMs - item.startMs) + 300);
+        const progress = clamp((timeMs - item.startMs) / typingDuration, 0, 1);
+        const charCount = Math.floor(item.text.length * progress);
+        const visibleText = item.text.slice(0, charCount);
+        const isCurrent = timeMs >= item.startMs && timeMs <= item.endMs + 550;
+
+        if (isCurrent || timeMs >= item.startMs) {
+          activeLine = item;
+          activeCol = charCount + 1;
+        }
+
+        const row = document.createElement("div");
+        row.className = "code-line" + (isCurrent ? " active" : "") + (progress > 0 ? " has-diff" : "");
+
+        const showCursor = isCurrent && Math.floor(timeMs / 400) % 2 === 0;
+        row.innerHTML = `<span class="ln">${item.line}</span><span>${highlight(visibleText)}${showCursor ? '<span class="cursor"></span>' : ""}</span>`;
+        editor.appendChild(row);
+
+        if (item.autocomplete && isCurrent && progress >= item.autocomplete.triggerAt && progress < 0.92) {
+          showAC = true;
+          acBox.style.top = `${item.line * 33 + 22}px`;
+          acBox.innerHTML = item.autocomplete.suggestions
+            .map((s, idx) => `<div class="ac-item ${idx === 0 ? "selected" : ""}"><span>▸</span><span>${escapeHtml(s)}</span></div>`)
+            .join("");
+        }
+      });
+
+      acBox.style.display = showAC ? "block" : "none";
+      statusPos.textContent = `Ln ${activeLine.line}, Col ${activeCol}`;
+
+      // --- 1. Terminal Output ---
+      const line5 = DATA.lines.find((l) => l.line === 5);
+      const termTriggerMs = line5 ? line5.endMs + 300 : DATA.terminal.startMs;
+      const isTerminalActive = timeMs >= termTriggerMs;
+
+      if (isTerminalActive) {
+        const termElapsed = timeMs - termTriggerMs;
+        const cmdProgress = clamp(termElapsed / 700, 0, 1);
+        const visibleCmd = DATA.meta.terminalCommand.slice(0, Math.floor(DATA.meta.terminalCommand.length * cmdProgress));
+
+        let html = `<span class="term-prompt">></span> ${escapeHtml(visibleCmd)}`;
+        if (timeMs >= DATA.terminal.doneMs) {
+          html += `<br><span class="term-done">✓ ${escapeHtml(DATA.meta.terminalSuccess)}</span>`;
+        }
+        termBody.innerHTML = html;
+      } else {
+        termBody.innerHTML = "";
+      }
+
+      // --- 2. Kamera "Kucing-Kucingan" (Jeda 0.2s -> Kejar Kursor -> Berhenti di Ujung) ---
+      const charWidth = 11.45;
+      const lineHeight = 33.25;
+      const winW = 1020;
+      const winH = 570;
+
+      const lineElapsed = Math.max(0, timeMs - activeLine.startMs);
+      const isPaused = lineElapsed < 200; // Jeda 0.2 detik sebelum kamera mulai mengejar
+
+      const cursorX = 62 + (activeCol - 1) * charWidth;
+      const cursorY = 64 + 20 + (activeLine.line - 0.5) * lineHeight;
+
+      let targetX = (winW / 2) - cursorX;
+      let targetY = (winH / 2) - cursorY;
+      let targetScale = 1.85;
+
+      // Goyangan menoleh halus yang NYAMBUNG mengikuti posisi kiri-kanan kursor (-18° s/d +18°)
+      const xRatio = clamp((cursorX - 180) / 420, 0, 1);
+      let targetRotY = lerp(-18, 18, xRatio);
+      let targetRotX = 2;
+
+      if (isTerminalActive) {
+        const isDone = timeMs >= DATA.terminal.doneMs;
+        if (isDone) {
+          targetX = 0;
+          targetY = 0;
+          targetScale = 1.0;
+          targetRotY = 0;
+          targetRotX = 0;
+        } else {
+          targetX = 160;
+          targetY = -170;
+          targetScale = 1.55;
+          targetRotY = -6;
+          targetRotX = 1;
+        }
+      }
+
+      let followSpeed = isTerminalActive ? 0.06 : (isPaused ? 0.015 : 0.12);
+
+      camState.x = lerp(camState.x, targetX, followSpeed);
+      camState.y = lerp(camState.y, targetY, followSpeed);
+      camState.scale = lerp(camState.scale, targetScale, isTerminalActive ? 0.05 : 0.08);
+      camState.rotY = lerp(camState.rotY, targetRotY, 0.07);
+      camState.rotX = lerp(camState.rotX, targetRotX, 0.07);
+
+      camera.style.transform = `scale(${camState.scale}) translate(${camState.x}px, ${camState.y}px) rotateX(${camState.rotX}deg) rotateY(${camState.rotY}deg)`;
+    };
+
+    applyMeta();
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("headless")) {
+      const start = performance.now();
+      function loop(now) {
+        const elapsed = (now - start) % (DATA.meta.durationMs + 1000);
+        window.renderFrame(elapsed);
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    }
+  </script>
+</body>
+</html>
