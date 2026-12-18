@@ -338,8 +338,6 @@
     function easeInOut(t) {
       return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
     }
-
-    // State kamera agar gerakan selalu nyambung (tidak pernah teleport antar baris)
     let camState = { x: 0, y: 0, scale: 1.85, rotX: 0, rotY: 0 };
 
     window.setLyricData = (newData) => {
@@ -392,8 +390,6 @@
 
       acBox.style.display = showAC ? "block" : "none";
       statusPos.textContent = `Ln ${activeLine.line}, Col ${activeCol}`;
-
-      // --- 1. Terminal Output ---
       const line5 = DATA.lines.find((l) => l.line === 5);
       const termTriggerMs = line5 ? line5.endMs + 300 : DATA.terminal.startMs;
       const isTerminalActive = timeMs >= termTriggerMs;
@@ -411,8 +407,6 @@
       } else {
         termBody.innerHTML = "";
       }
-
-      // --- 2. Kamera "Kucing-Kucingan" (Jeda 0.2s -> Kejar Kursor -> Berhenti di Ujung) ---
       const charWidth = 11.45;
       const lineHeight = 33.25;
       const winW = 1020;
@@ -427,8 +421,6 @@
       let targetX = (winW / 2) - cursorX;
       let targetY = (winH / 2) - cursorY;
       let targetScale = 1.85;
-
-      // Goyangan menoleh halus yang NYAMBUNG mengikuti posisi kiri-kanan kursor (-18° s/d +18°)
       const xRatio = clamp((cursorX - 180) / 420, 0, 1);
       let targetRotY = lerp(-18, 18, xRatio);
       let targetRotX = 2;
