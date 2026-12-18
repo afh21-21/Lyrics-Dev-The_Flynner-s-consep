@@ -80,7 +80,6 @@ Engineered to run smoothly without needing heavy GPU VRAM:
 Licensed under the [Apache-2.0 License](https://www.google.com/search?q=LICENSE).
 
 Crafted by **afh21-21** (`⌬The_Flynner's⌬`).
-
 ```
 
 ```
