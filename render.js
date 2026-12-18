@@ -33,8 +33,7 @@ async function main() {
     "-r", String(FPS),
     "-i", "-"
   ];
-
-  // Otomatis gabungkan audio.mp3 jika file tersedia di folder yang sama
+  
   if (fs.existsSync(AUDIO_FILE)) {
     ffmpegArgs.push("-i", AUDIO_FILE, "-c:a", "aac", "-shortest");
   }
